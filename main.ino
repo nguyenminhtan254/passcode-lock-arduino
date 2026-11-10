@@ -69,6 +69,7 @@ void setup() {
    	lcd.setCursor(14, 1);
 	lcd.print("60");
 	lcd.setCursor(column, 1);
+    lcd.blink();
 }
 
 void loop() {
