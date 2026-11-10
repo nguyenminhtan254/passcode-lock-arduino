@@ -16,9 +16,11 @@ const int servoPin = 13;
 int column = 0;         // Track the column 0-3
 
 // Declare variables for timer / timeout
-unsigned long lastTimerUpdate = 0; // time reminder
-unsigned long lastInputTime = 0;   // reminder of when the botton activate
-int remainingSeconds = 60;         // how much it left
+unsigned long lastTimerUpdate = 0;  // Time reminder
+unsigned long lastInputTime = 0;    // Reminder of when the botton activate
+int remainingSeconds = 60;          // How much it left
+bool timeOut = false;
+const int ONE_SECOND = 1000;
 
 // Declare variables for increaseButtonHandler()
 unsigned long lastChangeTime = 0;
@@ -65,9 +67,11 @@ void setup() {
     lcd.setCursor(0, 1);
     lcd.print("0000");
 	
-  	//print the intital timer value
+  	// Print the intital timer value
    	lcd.setCursor(14, 1);
 	lcd.print("60");
+    
+    // Blink cursor set up
 	lcd.setCursor(column, 1);
     lcd.blink();
 }
@@ -78,64 +82,58 @@ void loop() {
     enterButtonHandler();
   	updateTimer();
 }
-bool timeOut = false;
-  
+
+/*================Timer Functions================*/
 void resetTimer() {
     remainingSeconds = 60;
-    lastTimerUpdate = millis(); // reset the time reminder
+    lastTimerUpdate = millis();     // Reset the time reminder
     
-  	//reset the time display
+  	// Reset the time display
     lcd.setCursor(14, 1);
     lcd.print("60");
-    lcd.setCursor(column, 1);
 }
 
 void resetToIdle() {
-  	column = 0;// bring back the cursor to intial position
-  	buttonCount = 0;// reset all the digit
+  	column = 0;                     // Bring back the cursor to intial position
+  	buttonCount = 0;                // Reset all the digit
 	for (int i = 0; i < 4; i++) {
       inputs[i] = 0;
 	}
   
-  	// reset the menue
-	lcd.setCursor(0, 0);
-  	lcd.print("Enter password:");
+  	// Reset the display
 	lcd.setCursor(0, 1);
-	lcd.print("0000"); //reset to 0000
-  
-	
+	lcd.print("0000");              // Reset to 0000
+    lcd.noBlink();
 }
 
 void updateTimer(){
-  	if(millis()-lastTimerUpdate>=1000){
-  	lastTimerUpdate=millis();
-     
-     if(remainingSeconds>0){
-       remainingSeconds--;
-     	}
-     else{//time out
-       timeOut = true;;
-       //update the display
-		lcd.setCursor(14, 1);
-		lcd.print("00");
-		lcd.setCursor(column, 1);
-       	resetToIdle();
-		return;
+  	if (millis() - lastTimerUpdate >= ONE_SECOND) {
+  	    lastTimerUpdate = millis();
+
+        if (remainingSeconds > 0) {
+            remainingSeconds--;
+     	} else {
+            timeOut = true;
+            // Update the display
+		    lcd.setCursor(14, 1);
+            lcd.print("00");
+            resetToIdle();
+            return;
         }
-       
-     //update the print
-     lcd.setCursor(14, 1);
-     if(remainingSeconds<10){
-       lcd.print("0");
-     }
-     lcd.print(remainingSeconds);
-       
-     //bring back the cursol
-	lcd.setCursor(column, 1);
+    
+        // Update the print
+        lcd.setCursor(14, 1);
+        if (remainingSeconds < 10) {
+            lcd.print("0");
+        }
+        lcd.print(remainingSeconds);
+        
+        // Bring back the cursor
+        lcd.setCursor(column, 1);
     }
 }
 
-
+/*================Button Functions================*/
 void increaseButtonHandler() {
     int currentReading = digitalRead(buttonPin1);
 
@@ -195,6 +193,7 @@ void backwardButtonHandler() {
 
 void enterButtonHandler() {
     int currentReading = digitalRead(buttonPin3);
+
     if (lastReading2 != currentReading) {
         lastChangeTime2 = millis();
         lastReading2 = currentReading;
@@ -207,12 +206,19 @@ void enterButtonHandler() {
             stableState2 = currentReading;      // Update stableState2
 
             if (stableState2 == HIGH) {         // Only run if press the button (HIGH)
-			//update the timer only when the enter botton 	
-              if(timeOut){
-  				timeOut=false;
-    			resetTimer();
-    			return;
+
+			    // After time out, hit enter button to be back
+                if (timeOut) {
+  				    timeOut = false;
+                    
+                    // Blink cursor set up
+                    lcd.setCursor(0, 1);
+                    lcd.blink();
+
+    			    resetTimer();
+    			    return;
   				}
+
                 if (column == 3) {              // If column == 3, we have got all the password and use checkPasword() to verify it
 
                     // Verify password
@@ -236,6 +242,7 @@ void enterButtonHandler() {
                     for (int i = 0; i < 4; i++) {
                         inputs[i] = 0;
                     }
+                    
                     // Clear input digits on LCD
                     lcd.setCursor(0, 1);
     				lcd.print("0000");
@@ -269,6 +276,7 @@ bool checkPassword() {
             break;
         }
     }
+
     return isCorrect;
 }
 
