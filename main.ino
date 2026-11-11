@@ -1,15 +1,15 @@
 #include <LiquidCrystal.h>
 #include <Servo.h>
 
-LiquidCrystal lcd(2, 3, 4, 5, 6, 7);
+LiquidCrystal lcd(3, 4, 5, 6, 7, 8);
 Servo servoMotor;
 
 const int debounceTime = 15;
 
-const int buttonPin1 = 8;
-const int buttonPin2 = 9;
-const int buttonPin3 = 10;
-const int buttonPin4 = 11;
+const int buttonPin1 = 9;
+const int buttonPin2 = 10;
+const int buttonPin3 = 11;
+const int buttonPin4 = 2;
 const int buzzerPin = 12;
 const int servoPin = 13;
 
@@ -38,9 +38,15 @@ unsigned long lastChangeTime2 = 0;
 int lastReading2 = LOW;
 int stableState2 = LOW;
 int incorrectCount = 0;
+const int incorrectLimit = 2;
+bool isCorrect = false;
+String incorrectMessage = "Calling Police..";
 
 // Declare variables for servoHandler()
 int servoMode = 0;
+
+// Declare variables for resetButtonISR()
+volatile bool reset = false;
 
 // Array to save inputs and password
 int inputs[] = {0, 0, 0, 0};
@@ -54,6 +60,7 @@ void setup() {
     pinMode(buttonPin4, INPUT);
     pinMode(buzzerPin, OUTPUT);
     servoMotor.attach(servoPin);
+    attachInterrupt(digitalPinToInterrupt(buttonPin4), resetButtonISR, RISING);
 
     // LCD set up
     lcd.begin(16, 2);       // Sets 16 columns and 2 rows
@@ -77,10 +84,23 @@ void setup() {
 }
 
 void loop() {
+    if (reset) {
+        systemReset();
+    }
+
+    if (isCorrect) {
+        return;
+    }
+
+    if (incorrectCount == incorrectLimit) {
+        constantAlarm();
+        return;
+    }
+
+    updateTimer();
     increaseButtonHandler();
     backwardButtonHandler();
     enterButtonHandler();
-  	updateTimer();
 }
 
 /*================Timer Functions================*/
@@ -221,31 +241,49 @@ void enterButtonHandler() {
 
                 if (column == 3) {              // If column == 3, we have got all the password and use checkPasword() to verify it
 
-                    // Verify password
-                    if (checkPassword()) {
-                        lcd.setCursor(0, 0);
-                        lcd.print("Correct Password");
+                        // Verify password
+                        if (checkPassword()) {
+                            // Open the door (servo mode 1)
+                            servoMode = 1;
+                            servoHandler(servoMode);
 
-                        servoMode = 1;
-                        servoHandler(servoMode);
-                    } else {
-                        lcd.setCursor(0, 0);
-                        incorrectCount++;       // Update incorrectCount
-                        lcd.print("Wrong Password ");
-                        lcd.print(incorrectCount);
-                    }
+                            // Clear the LCD and print message
+                            lcd.clear();
+                            lcd.noBlink();
+                            lcd.setCursor(0, 0);
+                            lcd.print("Correct Password");
 
-                    // Reset column and buttonCount
-                    column = 0;
-                    buttonCount = 0;
-                    // Clear inputs array
-                    for (int i = 0; i < 4; i++) {
-                        inputs[i] = 0;
-                    }
-                    
-                    // Clear input digits on LCD
-                    lcd.setCursor(0, 1);
-    				lcd.print("0000");
+                            isCorrect = true;
+                            return;
+                        } else {
+                            lcd.setCursor(0, 0);
+                            incorrectCount++;       // Update incorrectCount
+                            lcd.print("Wrong Password ");
+                            lcd.print(incorrectCount);
+
+                            normalAlarm();          // Call normal alarm
+
+                            // Clear the LCD and print message
+                            if (incorrectCount == incorrectLimit) {
+                                lcd.clear();
+                                lcd.noBlink();
+                                lcd.setCursor(0, 0);
+                                lcd.print(incorrectMessage);
+                                return;
+                            }
+                        }
+
+                        // Reset column and buttonCount
+                        column = 0;
+                        buttonCount = 0;
+                        // Clear inputs array
+                        for (int i = 0; i < 4; i++) {
+                            inputs[i] = 0;
+                        }
+                        
+                        // Clear input digits on LCD
+                        lcd.setCursor(0, 1);
+                        lcd.print("0000");
 
                 } else {                        // If column < 3, just increase column and reset buttonCount
                     column++;
@@ -280,13 +318,72 @@ bool checkPassword() {
     return isCorrect;
 }
 
+void resetButtonISR() {
+    reset = true;
+}
+
+/*================Servo and Buzzer Functions================*/
 // Mode:
 // 0 - Lock
 // 1 - Open
 void servoHandler(int mode) {
-    if (mode == 0) {
-        servoMotor.write(0);
-    } else if (mode == 1) {
-        servoMotor.write(180);
+    switch (mode) {
+        case 0:
+            servoMotor.write(0);
+            break;
+        case 1:
+            servoMotor.write(180);
     }
+    
+}
+
+void normalAlarm() {
+    for (int i = 1; i <= 4; i++) {
+        digitalWrite(buzzerPin, HIGH);
+        delay(200);
+        digitalWrite(buzzerPin, LOW);
+        delay(200);
+    }
+}
+
+void constantAlarm() {
+    digitalWrite(buzzerPin, HIGH);
+    delay(200);
+    digitalWrite(buzzerPin, LOW);
+    delay(200);
+}
+
+/*================System Reset================*/
+void systemReset() {
+    reset = false;
+
+    // State Variables
+    column = 0;
+    buttonCount = 0;
+    incorrectCount = 0;
+    remainingSeconds = 60;
+    timeOut = false;
+    isCorrect = false;
+    servoMode = 0;
+    for (int i = 0; i < 4; i++) {
+        inputs[i] = 0;
+    }
+
+    // Hardware
+    servoHandler(0);        // Lock
+    digitalWrite(buzzerPin, LOW);
+
+    // LCD
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("Enter password:");
+    lcd.setCursor(0, 1);
+    lcd.print("0000");
+    lcd.setCursor(14, 1);
+    lcd.print("60");
+    lcd.setCursor(column, 1);
+    lcd.blink();
+
+    // Timer
+    lastTimerUpdate = millis();
 }
