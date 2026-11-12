@@ -21,6 +21,7 @@ unsigned long lastInputTime = 0;    // Reminder of when the botton activate
 int remainingSeconds = 60;          // How much it left
 bool timeOut = false;
 const int ONE_SECOND = 1000;
+String timeOutMsg="TIME OUT...";
 
 // Declare variables for increaseButtonHandler()
 unsigned long lastChangeTime = 0;
@@ -38,9 +39,10 @@ unsigned long lastChangeTime2 = 0;
 int lastReading2 = LOW;
 int stableState2 = LOW;
 int incorrectCount = 0;
-const int incorrectLimit = 2;
+const int incorrectLimit = 3;
 bool isCorrect = false;
-String incorrectMessage = "Calling Police..";
+String incorrectMessage = "Wrong Password ";
+String warningMsg = "Calling Police..";
 
 // Declare variables for servoHandler()
 int servoMode = 0;
@@ -98,8 +100,10 @@ void loop() {
     }
 
     updateTimer();
+    if(!timeOut){
     increaseButtonHandler();
     backwardButtonHandler();
+    }
     enterButtonHandler();
 }
 
@@ -119,6 +123,11 @@ void resetToIdle() {
 	for (int i = 0; i < 4; i++) {
       inputs[i] = 0;
 	}
+
+    // Time out message
+    lcd.clear();
+    lcd.setCursor(0, 0); 
+    lcd.print(timeOutMsg);
   
   	// Reset the display
 	lcd.setCursor(0, 1);
@@ -235,6 +244,14 @@ void enterButtonHandler() {
                     lcd.setCursor(0, 1);
                     lcd.blink();
 
+                    lcd.setCursor(0, 0);
+                    if (incorrectCount == 0) {
+                        lcd.print("Enter password:");
+                    } else {
+                        lcd.print(incorrectMessage);
+                        lcd.print(incorrectCount);
+                    }
+
     			    resetTimer();
     			    return;
   				}
@@ -258,7 +275,7 @@ void enterButtonHandler() {
                         } else {
                             lcd.setCursor(0, 0);
                             incorrectCount++;       // Update incorrectCount
-                            lcd.print("Wrong Password ");
+                            lcd.print(incorrectMessage);
                             lcd.print(incorrectCount);
 
                             normalAlarm();          // Call normal alarm
@@ -268,7 +285,7 @@ void enterButtonHandler() {
                                 lcd.clear();
                                 lcd.noBlink();
                                 lcd.setCursor(0, 0);
-                                lcd.print(incorrectMessage);
+                                lcd.print(warningMsg);
                                 return;
                             }
                         }
