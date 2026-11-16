@@ -15,9 +15,9 @@ const int servoPin = 13;
 
 int column = 0;         // Track the column 0-3
 
-// Declare variables for timer / timeout
+// Declare variables for Timer2
+volatile unsigned long msTicks = 0; // 1 ms per tick
 unsigned long lastTimerUpdate = 0;  // Time reminder
-unsigned long lastInputTime = 0;    // Reminder of when the botton activate
 int remainingSeconds = 60;          // How much it left
 bool timeOut = false;
 const int ONE_SECOND = 1000;
@@ -41,7 +41,7 @@ int stableState2 = LOW;
 int incorrectCount = 0;
 const int incorrectLimit = 3;
 bool isCorrect = false;
-String incorrectMessage = "Wrong Password ";
+String incorrectMsg = "Wrong Password ";
 String warningMsg = "Calling Police..";
 
 // Declare variables for servoHandler()
@@ -68,9 +68,12 @@ void setup() {
     lcd.begin(16, 2);       // Sets 16 columns and 2 rows
     lcd.print("Enter password:");
 
-    // Servo setup
+    // Servo set up
     servoMode = 0;
     servoHandler(servoMode);        // Lock
+
+    // Timer2 setup
+    setupTimer2();
 
     // Print the 0 digit at inital state
     lcd.setCursor(0, 1);
@@ -100,17 +103,42 @@ void loop() {
     }
 
     updateTimer();
-    if(!timeOut){
-    increaseButtonHandler();
-    backwardButtonHandler();
+    if (!timeOut) {
+        increaseButtonHandler();
+        backwardButtonHandler();
     }
     enterButtonHandler();
 }
 
 /*================Timer Functions================*/
+void setupTimer2() {
+    noInterrupts();
+    TCCR2A = 0;         // Clear the old Timer2 settings
+    TCCR2B = 0;
+    TCNT2 = 0;          // Start counting at 0
+    OCR2A = 249;        // Compare value for 1ms
+    TCCR2A |= (1 << WGM21);      // CTC mode
+    TCCR2B |= (1 << CS22);       // Prescaler 64
+    TIMSK2 |= (1 << OCIE2A);     // Turn on the compare A interrupt
+    interrupts();
+}
+
+// ISR: Run every 1 ms.
+ISR(TIMER2_COMPA_vect) {
+    msTicks++;
+}
+
+// Read msTicks
+unsigned long getTicks() {
+    noInterrupts();
+    unsigned long t = msTicks;
+    interrupts();
+    return t;
+}
+
 void resetTimer() {
     remainingSeconds = 60;
-    lastTimerUpdate = millis();     // Reset the time reminder
+    lastTimerUpdate = getTicks();   // Reset the time reminder
     
   	// Reset the time display
     lcd.setCursor(14, 1);
@@ -128,16 +156,12 @@ void resetToIdle() {
     lcd.clear();
     lcd.setCursor(0, 0); 
     lcd.print(timeOutMsg);
-  
-  	// Reset the display
-	lcd.setCursor(0, 1);
-	lcd.print("0000");              // Reset to 0000
-    lcd.noBlink();
+
 }
 
 void updateTimer(){
-  	if (millis() - lastTimerUpdate >= ONE_SECOND) {
-  	    lastTimerUpdate = millis();
+  	if (getTicks() - lastTimerUpdate >= ONE_SECOND) {
+  	    lastTimerUpdate = getTicks();
 
         if (remainingSeconds > 0) {
             remainingSeconds--;
@@ -239,16 +263,22 @@ void enterButtonHandler() {
 			    // After time out, hit enter button to be back
                 if (timeOut) {
   				    timeOut = false;
+
+                    // Reset the number display
+                    lcd.setCursor(0, 1);
+                    lcd.print("0000");          // Reset to 0000
+                    lcd.noBlink();
                     
                     // Blink cursor set up
                     lcd.setCursor(0, 1);
                     lcd.blink();
 
+                    // Print the input prompt or wrong message
                     lcd.setCursor(0, 0);
                     if (incorrectCount == 0) {
                         lcd.print("Enter password:");
                     } else {
-                        lcd.print(incorrectMessage);
+                        lcd.print(incorrectMsg);
                         lcd.print(incorrectCount);
                     }
 
@@ -275,7 +305,7 @@ void enterButtonHandler() {
                         } else {
                             lcd.setCursor(0, 0);
                             incorrectCount++;       // Update incorrectCount
-                            lcd.print(incorrectMessage);
+                            lcd.print(incorrectMsg);
                             lcd.print(incorrectCount);
 
                             normalAlarm();          // Call normal alarm
@@ -402,5 +432,5 @@ void systemReset() {
     lcd.blink();
 
     // Timer
-    lastTimerUpdate = millis();
+    lastTimerUpdate = getTicks();
 }
