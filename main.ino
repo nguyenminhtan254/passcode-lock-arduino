@@ -43,7 +43,7 @@ byte buttonCount = 0;                   // The current digit value being edited
 byte incorrectCount = 0;                // The current wrong attemps
 bool isCorrect = false;                 // Correct password flag
 bool timeOut = false;                   // Time out flag
-int servoMode = 0;                      // Servo mode: 0 = locked, 1 = unlocked
+byte servoMode = 0;                      // Servo mode: 0 = locked, 1 = unlocked
 
 /*================ Countdown Variables ================*/
 unsigned long lastTimerUpdate = 0;      // Tick of the last 1-second update
@@ -52,18 +52,18 @@ byte remainingSeconds = countdownTime;  // Set remainingSeconds to countdownTime
 /*================ Debounce Variables ================*/
 // Up Button
 unsigned long lastChangeTime = 0;
-int lastReading = LOW;
-int stableState = LOW;
+byte lastReading = LOW;
+byte stableState = LOW;
 
 // Back Button
 unsigned long lastChangeTime1 = 0;
-int lastReading1 = LOW;
-int stableState1 = LOW;
+byte lastReading1 = LOW;
+byte stableState1 = LOW;
 
 // Enter Button
 unsigned long lastChangeTime2 = 0;
-int lastReading2 = LOW;
-int stableState2 = LOW;
+byte lastReading2 = LOW;
+byte stableState2 = LOW;
 
 /*================ Interrupts Variables ================*/
 volatile unsigned long msTicks = 0;     // 1 ms per tick
