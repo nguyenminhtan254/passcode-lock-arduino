@@ -1,11 +1,11 @@
 /*
- * Digital Dial Lock with a 60-second Time Limit
- * Authors: Minh Tan Nguyen, Saharu Takizawa
- * Purpose: This program simulates an digital dial lock with 4-digit
- *          password using Arduino Uno circuit.
- * Buttons: D9 = Up, D10 = Back, D11 = Enter, D2 = reset (interrupt)
- * Outputs: D3-D8 = LCD, D12 = Buzzer, D13 = Servo Motor
- * Timer2 interrupts every 1 ms for 60-second as the time base. 
+- Digital Dial Lock with a 60-second Time Limit
+- Authors: Minh Tan Nguyen, Saharu Takizawa
+- Purpose: This program simulates an digital dial lock with 4-digit
+-          password using Arduino Uno circuit.
+- Buttons: D9 = Up, D10 = Back, D11 = Enter, D2 = reset (interrupt)
+- Outputs: D3-D8 = LCD, D12 = Buzzer, D13 = Servo Motor
+- Timer2 interrupts every 1 ms for 60-second as the time base. 
  */
 
 #include <LiquidCrystal.h>
@@ -28,6 +28,8 @@ const int ONE_SECOND = 1000;            // ms
 const byte incorrectLimit = 3;          // Wrong attemps before the constant alarm
 const byte countdownTime = 60;          // seconds
 const byte password[] = {1, 2, 4, 3};
+const String idleMsg1 = "Press Enter";
+const String idleMsg2 = "to Start";
 const String passwordPrompt = "Enter password: ";
 const String timeOutMsg = "TIME OUT...";
 const String correctMsg = "Correct Password";
@@ -37,6 +39,7 @@ const String startDigits = "0000";
 const String startTimer = "00";
 
 /*================ Lock State Variables ================*/
+bool idle = true;                       // True before user presses Enter to start
 byte inputs[] = {0, 0, 0, 0};           // Input digits so far
 byte column = 0;                        // Cursor position (0-3)
 byte buttonCount = 0;                   // The current digit value being edited
@@ -71,7 +74,7 @@ volatile bool reset = false;            // Set by Reset button
 
 /*================ Setup and Main Loop ================*/
 /**
- * setup() runs once at the power-up: Sets the pin, LCD, servo, reset interrupt and Timer2.
+- setup() runs once at the power-up: Sets the pin, LCD, servo, reset interrupt and Timer2.
  */
 void setup() {
     // Pin set up
@@ -85,7 +88,9 @@ void setup() {
 
     // LCD set up
     lcd.begin(16, 2);                   // Sets 16 columns and 2 rows
-    lcd.print(passwordPrompt);
+    lcd.print(idleMsg1);
+    lcd.setCursor(0, 1);
+    lcd.print(idleMsg2);
 
     // Servo set up
     servoMode = 0;
@@ -93,22 +98,10 @@ void setup() {
 
     // Timer2 setup
     setupTimer2();
-
-    // Print the 0 digit at inital state
-    lcd.setCursor(0, 1);
-    lcd.print(startDigits);
-	
-  	// Print the intital timer value
-   	lcd.setCursor(14, 1);
-	lcd.print(countdownTime);
-    
-    // Blink cursor set up
-	lcd.setCursor(column, 1);
-    lcd.blink();
 }
 
 /**
- * loop() runs repeatedly. It handles reset, the countdown and the buttons.
+- loop() runs repeatedly. It handles reset, the countdown and the buttons.
  */
 void loop() {
     if (reset) {
@@ -124,6 +117,11 @@ void loop() {
         return;
     }
 
+    if (idle) {
+        enterButtonHandler();
+        return;
+    }
+
     updateTimer();
     if (!timeOut) {
         increaseButtonHandler();
@@ -134,9 +132,9 @@ void loop() {
 
 /*================ Interrupts and Timer Setup ================*/
 /**
- * setupTimer2() configures Timer2 to interrupt every 1 ms using CTC mode.
- * With prescaler 64, 16 MHz/64 = 250,000 counts per second, so 250 counts (0-249) = 1 ms.
- * Timer2 is used because Servo library already uses Timer1.
+- setupTimer2() configures Timer2 to interrupt every 1 ms using CTC mode.
+- With prescaler 64, 16 MHz/64 = 250,000 counts per second, so 250 counts (0-249) = 1 ms.
+- Timer2 is used because Servo library already uses Timer1.
  */
 void setupTimer2() {
     noInterrupts();
@@ -151,14 +149,14 @@ void setupTimer2() {
 }
 
 /**
- * Timer2 interrupt, runs every 1 ms. It increments msTicks.
+- Timer2 interrupt, runs every 1 ms. It increments msTicks.
  */
 ISR(TIMER2_COMPA_vect) {
     msTicks++;
 }
 
 /**
- * Reset button external interrupt. It sets reset flag.
+- Reset button external interrupt. It sets reset flag.
  */
 void resetButtonISR() {
     reset = true;
@@ -166,7 +164,7 @@ void resetButtonISR() {
 
 /*================ Countdown Functions ================*/
 /**
- * getTicks() returns the msTicks value with disabling interrupt.
+- getTicks() returns the msTicks value with disabling interrupt.
  */
 unsigned long getTicks() {
     noInterrupts();
@@ -176,8 +174,8 @@ unsigned long getTicks() {
 }
 
 /**
- * updateTimer() counts down one per second and updates the display.
- * When the time is 0, it sets the timeOut flag and reset to idle state.
+- updateTimer() counts down one per second and updates the display.
+- When the time is 0, it sets the timeOut flag and reset to idle state.
  */
 void updateTimer(){
   	if (getTicks() - lastTimerUpdate >= ONE_SECOND) {
@@ -207,7 +205,7 @@ void updateTimer(){
 }
 
 /**
- * resetTimer() puts the countdown back to countdownTime and displays it.
+- resetTimer() puts the countdown back to countdownTime and displays it.
  */
 void resetTimer() {
     remainingSeconds = countdownTime;   // Reset remainingSeconds
@@ -216,10 +214,11 @@ void resetTimer() {
   	// Reset the time display
     lcd.setCursor(14, 1);
     lcd.print(countdownTime);
+    lcd.setCursor(column, 1);
 }
 
 /**
- * After a time out, resetToIdle() clears the typed digits and displays the time out message.
+- After a time out, resetToIdle() clears the typed digits and displays the time out message.
  */
 void resetToIdle() {
   	column = 0;                         // Bring back the cursor to intial position
@@ -237,8 +236,8 @@ void resetToIdle() {
 
 /*================ Button Functions ================*/
 /**
- * increaseButtonHandler() adds 1 to the current digit (9 goes back to 0).
- * It also handles debounce. A reading counts only after it is steady for debounceTime ms.
+- increaseButtonHandler() adds 1 to the current digit (9 goes back to 0).
+- It also handles debounce. A reading counts only after it is steady for debounceTime ms.
  */
 void increaseButtonHandler() {
     int currentReading = digitalRead(buttonPin1);
@@ -272,8 +271,8 @@ void increaseButtonHandler() {
 }
 
 /**
- * backwardButtonHandler() moves the cursor to the previous digit.
- * It also handles debounce. A reading counts only after it is steady for debounceTime ms.
+- backwardButtonHandler() moves the cursor to the previous digit.
+- It also handles debounce. A reading counts only after it is steady for debounceTime ms.
  */
 void backwardButtonHandler() {
     int currentReading = digitalRead(buttonPin2);
@@ -302,9 +301,9 @@ void backwardButtonHandler() {
 }
 
 /**
- * enterButtonHandler() moves to the next digit, or checks the password after 4th digit.
- * After a time out, it would restart the system.
- * It also handles debounce. A reading counts only after it is steady for debounceTime ms.
+- enterButtonHandler() moves to the next digit, or checks the password after 4th digit.
+- After a time out, it would restart the system.
+- It also handles debounce. A reading counts only after it is steady for debounceTime ms.
  */
 void enterButtonHandler() {
     int currentReading = digitalRead(buttonPin3);
@@ -321,6 +320,22 @@ void enterButtonHandler() {
             stableState2 = currentReading;      // Update stableState2
 
             if (stableState2 == HIGH) {         // Only run if press the button (HIGH)
+
+                // Start from initial idle screen when Enter is pressed
+                if (idle) {
+                    idle = false;
+                    lcd.clear();
+                    lcd.setCursor(0, 0);
+                    lcd.print(passwordPrompt);
+                    lcd.setCursor(0, 1);
+                    lcd.print(startDigits);
+                    lcd.setCursor(14, 1);
+                    lcd.print(countdownTime);
+                    lcd.setCursor(column, 1);
+                    lcd.blink();
+                    resetTimer();
+                    return;
+                }
 
 			    // After time out, hit enter button to be back
                 if (timeOut) {
@@ -415,7 +430,7 @@ void enterButtonHandler() {
 }
 
 /**
- * checkPassword() returns true only if all 4 digits match the password.
+- checkPassword() returns true only if all 4 digits match the password.
  */
 bool checkPassword() {
     bool isCorrect = true;
@@ -432,8 +447,8 @@ bool checkPassword() {
 
 /*================ Servo and Buzzer Functions ================*/
 /**
- * servoHandler() moves the lock servo.
- * Mode 0 = lock (0 degrees), 1 = unlocked (180 degrees).
+- servoHandler() moves the lock servo.
+- Mode 0 = lock (0 degrees), 1 = unlocked (180 degrees).
  */
 void servoHandler(int mode) {
     switch (mode) {
@@ -447,7 +462,7 @@ void servoHandler(int mode) {
 }
 
 /**
- * normalAlarm() starts 4 beeps and returns right away using delay().
+- normalAlarm() starts 4 beeps and returns right away using delay().
  */
 void normalAlarm() {
     for (int i = 1; i <= 4; i++) {
@@ -459,7 +474,7 @@ void normalAlarm() {
 }
 
 /**
- * constantAlarm() uses delay() to create an alarm that repeats until reset.
+- constantAlarm() uses delay() to create an alarm that repeats until reset.
  */
 void constantAlarm() {
     digitalWrite(buzzerPin, HIGH);
@@ -470,7 +485,7 @@ void constantAlarm() {
 
 /*================ System Reset ================*/
 /**
- * systemReset() returns everything to the starting state.
+- systemReset() returns everything to the starting state.
  */
 void systemReset() {
     reset = false;
@@ -482,6 +497,7 @@ void systemReset() {
     remainingSeconds = countdownTime;
     timeOut = false;
     isCorrect = false;
+    idle = true; 		//bring back to idle
     servoMode = 0;
     for (int i = 0; i < 4; i++) {
         inputs[i] = 0;
@@ -493,15 +509,9 @@ void systemReset() {
 
     // LCD
     lcd.clear();
+    lcd.noBlink();
     lcd.setCursor(0, 0);
-    lcd.print(passwordPrompt);
+    lcd.print(idleMsg1);
     lcd.setCursor(0, 1);
-    lcd.print(startDigits);
-    lcd.setCursor(14, 1);
-    lcd.print(countdownTime);
-    lcd.setCursor(column, 1);
-    lcd.blink();
-
-    // Timer
-    lastTimerUpdate = getTicks();
+    lcd.print(idleMsg2);
 }
