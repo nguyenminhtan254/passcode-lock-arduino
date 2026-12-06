@@ -105,7 +105,11 @@ void setup() {
  */
 void loop() {
     if (reset) {
-        systemReset();
+        reset = false;
+        // Reset is enabled if it's in Correct Password and Constant Alarm states
+        if (isCorrect || incorrectCount == incorrectLimit) {
+            systemReset();
+        }
     }
 
     if (isCorrect) {
